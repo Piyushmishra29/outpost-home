@@ -12,9 +12,11 @@ Start with `python3 -m outpost doctor`. It names the problem most of the time.
 
 **"No longer recognises Outpost".** Someone removed its access in Home Assistant. Connect it again in Settings.
 
+**"That Home Assistant account isn't an administrator".** Sign in with an administrator account. In Home Assistant, Settings, then People, shows who is one.
+
 **I forgot the password.** On the machine running Outpost: `python3 -m outpost reset-password`. Your devices and settings stay.
 
-**Port 8686 is in use.** Outpost may already be running. To use a different port for good, set `"port"` in `~/.outpost/config.json` and run `./install.sh` again.
+**Port 8686 is in use.** Run `python3 -m outpost doctor` to see whether it's Outpost or another program. To move Outpost, run `python3 -m outpost port 8690`, then `./install.sh`.
 
 **It stops when I close the terminal.** Run `./install.sh`, which starts it with the computer. On Windows, press Win+R, type `shell:startup`, and put a shortcut to `start-windows.bat` in that folder.
 

@@ -12,9 +12,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [ROOT, os.path.join(ROOT, "scripts")]
 
 import check_private  # noqa: E402
+from outpost import __main__ as cli  # noqa: E402
 from outpost import auth, demo, ha, history, model, scan  # noqa: E402
 from outpost.server import App, Server  # noqa: E402
-from outpost.store import Store  # noqa: E402
+from outpost.store import SettingsError, Store  # noqa: E402
 from outpost.ws import WebSocket  # noqa: E402
 
 CODE, PASSWORD = "ABCD-2345", "correct horse"  # private-ok
@@ -78,6 +79,40 @@ class SignIn(Site):
         for _ in range(auth.MAX_TRIES):
             self.assertEqual(self.ask("/api/login", {"password": "nope"})[0], 400)
         self.assertEqual(self.ask("/api/login", {"password": PASSWORD})[0], 429)
+
+    def test_a_burst_of_guesses_is_stopped_too(self):
+        self.join()
+        self.cookie = ""
+        results = []
+
+        def guess():
+            link = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=30)
+            link.request("POST", "/api/login", json.dumps({"password": "nope"}), {"X-Outpost": "1"})
+            results.append(link.getresponse().status)
+            link.close()
+
+        crowd = [threading.Thread(target=guess) for _ in range(24)]
+        for one in crowd:
+            one.start()
+        for one in crowd:
+            one.join()
+        self.assertEqual((results.count(400), results.count(429)), (auth.MAX_TRIES, 24 - auth.MAX_TRIES))
+
+    def test_doctor_can_tell_outpost_from_another_program(self):
+        self.store.set(port=self.server.server_port)
+        self.assertEqual(cli.running(self.store), "yes")
+        with tempfile.TemporaryDirectory() as other:
+            stranger = Store(other)
+            stranger.set(port=self.server.server_port)
+            self.assertEqual(cli.running(stranger), "other")
+
+    def test_a_damaged_settings_file_is_explained(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for text in ('{"port": 8686,}', '{"port": "abc"}'):
+                with open(os.path.join(folder, "config.json"), "w") as f:
+                    f.write(text)
+                with self.assertRaisesRegex(SettingsError, "damaged"):
+                    Store(folder)
 
     def test_other_websites_cannot_press_buttons(self):
         self.join()

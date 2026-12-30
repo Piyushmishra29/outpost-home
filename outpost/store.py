@@ -1,4 +1,5 @@
 """Settings on disk. Everything private lives in ~/.outpost, never in the repo."""
+import hashlib
 import json
 import os
 import tempfile
@@ -21,11 +22,17 @@ def data_dir():
     return os.path.abspath(os.path.expanduser(os.environ.get("OUTPOST_DATA") or "~/.outpost"))
 
 
+class SettingsError(Exception):
+    pass
+
+
 class Store:
     def __init__(self, folder=None):
         self.folder = folder or data_dir()
         self.path = os.path.join(self.folder, "config.json")
         self.lock = threading.RLock()
+        # Lets doctor tell this Outpost from another program on the same port.
+        self.install_id = hashlib.sha256(self.folder.encode("utf-8")).hexdigest()[:12]
         os.makedirs(self.folder, mode=0o700, exist_ok=True)
         try:
             os.chmod(self.folder, 0o700)
@@ -46,8 +53,14 @@ class Store:
             return
         self.data = json.loads(json.dumps(DEFAULTS))
         if stamp:
-            with open(self.path, encoding="utf-8") as f:
-                self.data.update(json.load(f))
+            try:
+                with open(self.path, encoding="utf-8") as f:
+                    self.data.update(json.load(f))
+                self.data["port"] = int(self.data["port"])
+            except (ValueError, TypeError) as error:
+                self.data = {}
+                raise SettingsError("The settings file is damaged: %s\nFile: %s\nFix that spot, or delete the file to start setup again. "
+                                    "Your devices are safe in Home Assistant." % (error, self.path))
         self.seen = stamp
 
     def get(self, key):

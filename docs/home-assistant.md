@@ -24,9 +24,12 @@ Home Assistant keeps its files in `~/homeassistant`. To update it later:
 
 ```sh
 docker pull ghcr.io/home-assistant/home-assistant:stable
-docker rm -f homeassistant
+docker stop homeassistant      # give it a moment to save
+docker rm homeassistant
 ./install.sh --with-home-assistant
 ```
+
+If you used `docker compose` instead, run `docker compose --profile homeassistant pull` and then `docker compose --profile homeassistant up -d`.
 
 Your settings stay, because they live in that folder.
 
@@ -39,6 +42,7 @@ Home Assistant doesn't support Docker Desktop. Run Home Assistant OS in a virtua
 1. Open `http://THAT-MACHINE:8123`. The first start can take several minutes.
 2. Create your account and set your location.
 3. It may show devices it found. You can add them there or later in Outpost.
-4. Go back to Outpost and press **Connect**.
+4. Use this first account for Outpost. It's an administrator, which Outpost needs.
+5. Go back to Outpost and press **Connect**.
 
 Home Assistant OS includes backups. Turn on automatic backups in Settings, then System, then Backups.

@@ -101,6 +101,17 @@ class HomeAssistant:
         self.lock = threading.RLock()
         self.forget()
 
+    @staticmethod
+    def check(settings):
+        """Makes sure a new link works and is an administrator's, before it is saved."""
+        class Trial:
+            def get(self, key):
+                return settings if key == "ha" else None
+        user = HomeAssistant(Trial()).ask({"type": "auth/current_user"})[0] or {}
+        if not user.get("is_admin"):
+            raise HaError("That Home Assistant account isn't an administrator, so it can't add devices or see rooms. "
+                          "Sign in with an administrator account. The first account made in Home Assistant is one.", 400)
+
     def forget(self):
         with self.lock:
             self._token = None
@@ -307,7 +318,7 @@ class HomeAssistant:
         elif kind == "abort":
             reason = step.get("reason") or ""
             common = {"already_configured": "This is already added to Home Assistant.",
-                      "already_in_progress": "This is already being added. Look under Found on your network.",
+                      "already_in_progress": "This is already being added. Look under Found by Home Assistant.",
                       "missing_credentials": "This brand needs a developer key first. Add it in Home Assistant itself.",
                       "single_instance_allowed": "This is already added to Home Assistant."}
             out["message"] = text(base + "abort." + reason) or common.get(reason) or "Home Assistant stopped here (%s)." % reason

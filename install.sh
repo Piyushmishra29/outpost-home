@@ -123,9 +123,9 @@ TXT
 esac
 
 tries=0
-until "$PY" -c 'import socket; from outpost.store import Store; socket.create_connection(("127.0.0.1", Store().get("port")), 1).close()' 2>/dev/null; do
+until "$PY" -m outpost running 2>/dev/null; do
   tries=$((tries + 1))
-  [ $tries -lt 30 ] || die "Outpost didn't start. Run '$PY -m outpost' to see why."
+  [ $tries -lt 30 ] || die "Outpost didn't start. Run this to see why:  $PY -m outpost doctor"
   sleep 1
 done
 "$PY" -m outpost setup-code

@@ -118,11 +118,12 @@ function connectForm(url) {
 }
 
 async function showConnect() {
-  const failed = location.hash === "#connect-failed";
+  const failed = { "#connect-failed": "That sign-in didn't finish. Please try again.",
+    "#connect-admin": "That Home Assistant account isn't an administrator. Sign in with one that is. The first account made in Home Assistant always is." }[location.hash];
   if (failed) history.replaceState(null, "", "/");
   const spot = h("div", { class: "stack" }, h("p", { class: "quiet busy" }, "Looking for Home Assistant on your network…"));
   alone("Connect Home Assistant", "Outpost uses Home Assistant to talk to your lights, plugs and other devices.",
-    failed ? h("p", { class: "note bad", role: "alert" }, "That sign-in didn't finish. Please try again.") : null, spot);
+    failed ? h("p", { class: "note bad", role: "alert" }, failed) : null, spot);
   let found = [];
   try { found = (await api("ha/find")).found; } catch (e) { /* the manual form below still works */ }
   if (!spot.isConnected) return;
@@ -185,8 +186,10 @@ function draw(name, data, paint) {
 function repaint() { drawn = ""; if (house && ["home", "remote"].includes(page())) draw(page(), house.devices, page() === "home" ? drawHome : drawRemote); }
 
 async function act(device, action, value) {
-  const verb = { off: "Turn off", on: "Turn on", open: "Open", close: "Close" }[action];
-  if (device.confirm && verb && !window.confirm(verb + " " + device.name + "?")) return repaint();
+  // A protected device asks every time, whatever the button. Only Stop goes straight through.
+  const verb = { off: "Turn off", on: "Turn on", open: "Open", close: "Close", run: "Run", start: "Start", dock: "Dock" }[action];
+  const question = verb ? verb + " " + device.name + "?" : "Change " + device.name + (action === "mode" ? " to " + nice(value).toLowerCase() : "") + "?";
+  if (device.confirm && action !== "stop" && !window.confirm(question)) return repaint();
   waiting[device.id] = true;
   repaint();
   try { await api("control", { id: device.id, action, value }); } catch (e) { toast(e.message); }
@@ -397,6 +400,11 @@ function drawAdd() {
 
 // Home Assistant asks its own questions when adding a device. This shows them as ordinary forms.
 async function flow(ask, started, host) {
+  if (ask.op === "start" && ask.handler === "tuya" && !status.demo) {  // needs a QR code, which only Home Assistant can show
+    const url = (await api("settings")).ha_url;
+    return openSheet("Add Tuya", h("p", {}, "Tuya signs in with a QR code, so this one happens in Home Assistant. Have the Smart Life app ready. You'll need the User Code from its settings."),
+      h("div", { class: "btns" }, h("a", { class: "btn main", href: url + "/_my_redirect/config_flow_start?domain=tuya", target: "_blank", rel: "noopener" }, "Open Home Assistant"), h("button", { class: "btn", onclick: () => sheet.close() }, "Close")));
+  }
   const step = await api("flow", ask);
   const cancel = () => { if (started && step.flow_id && !["create_entry", "abort"].includes(step.type)) api("flow", { op: "cancel", flow_id: step.flow_id }).catch(() => {}); };
   const close = h("button", { class: "btn", type: "button", onclick: () => { cancel(); sheet.close(); } }, "Cancel");

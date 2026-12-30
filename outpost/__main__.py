@@ -1,5 +1,6 @@
 """Outpost's command line. Run 'python3 -m outpost --help' to see what it can do."""
 import argparse
+import http.client
 import ipaddress
 import json
 import os
@@ -10,6 +11,7 @@ import struct
 import sys
 import tempfile
 import threading
+import urllib.request
 import webbrowser
 from urllib.parse import urlsplit
 
@@ -18,7 +20,7 @@ if sys.version_info < (3, 7):
 
 from . import __version__, auth, ha, model, scan  # noqa: E402
 from .server import App, Server  # noqa: E402
-from .store import Store  # noqa: E402
+from .store import SettingsError, Store  # noqa: E402
 
 
 HOME_NETS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
@@ -44,8 +46,41 @@ def show_address(store, port):
     print()
 
 
+def set_port(store, port):
+    if not 1024 <= port <= 65535:
+        sys.exit("Choose a port between 1024 and 65535.")
+    if port != store.get("port"):
+        store.set(port=port)
+
+
+def running(store):
+    """'yes' if this Outpost answers on its port, 'other' if something else does, 'no' if nothing does."""
+    port = store.get("port")
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/api/status" % port, timeout=4) as reply:
+            return "yes" if json.loads(reply.read().decode("utf-8")).get("install") == store.install_id else "other"
+    except (OSError, ValueError, AttributeError, http.client.HTTPException):
+        pass
+    try:
+        socket.create_connection(("127.0.0.1", port), 2).close()
+        return "other"
+    except OSError:
+        return "no"
+
+
+def cmd_running(_):
+    return 0 if running(Store()) == "yes" else 1
+
+
+def cmd_port(args):
+    set_port(Store(), args.number)
+    print("Outpost will use port %d. Restart it for this to take effect: ./install.sh" % args.number)
+
+
 def serve(args, demo=False):
     store = Store(tempfile.mkdtemp(prefix="outpost-demo-")) if demo else Store()
+    if args.port and not demo:
+        set_port(store, args.port)  # remembered, so doctor and the rest look in the same place
     port = args.port or store.get("port")
     bind = "127.0.0.1" if demo else (args.bind or store.get("bind"))
     app = App(store, demo)
@@ -99,11 +134,11 @@ def doctor(_):
     if os.name == "posix" and os.path.exists(store.path):
         say(os.stat(store.path).st_mode & 0o077 == 0, "Settings file is private to you", "chmod 600 ~/.outpost/config.json")
     port = store.get("port")
-    try:
-        socket.create_connection(("127.0.0.1", port), 2).close()
-        say(True, "Outpost is running on port %d" % port)
-    except OSError:
-        say(False, "Outpost isn't running on port %d" % port, "Start it: python3 -m outpost")
+    state = running(store)
+    say(state == "yes", {"yes": "Outpost is running on port %d", "no": "Outpost isn't running on port %d",
+                         "other": "Another program is using port %d"}[state] % port,
+        "Install or restart it: ./install.sh (on Windows, double-click start-windows.bat)" if state == "no"
+        else "Choose another port: python3 -m outpost port %d, then ./install.sh" % (port + 1))
     say(bool(store.get("password")), "Password chosen", "Open Outpost in a browser. The code is: python3 -m outpost setup-code")
     settings = store.get("ha")
     say(bool(settings), "Home Assistant linked", "Open Outpost and choose Connect")
@@ -114,6 +149,7 @@ def doctor(_):
         if up:
             try:
                 home = ha.HomeAssistant(store)
+                home.check(settings)
                 devices = model.build(home.states(), home.registry(), store.get("devices"))
                 say(True, "Signed in to Home Assistant %s" % home.registry()["config"].get("version"))
                 counts = {}
@@ -188,7 +224,7 @@ def cmd_connect(args):
         token = getpass.getpass("Paste the Home Assistant token (it won't show): ").strip()
     else:
         token = sys.stdin.readline().strip()
-    ha.request(url + "/api/config", token=token)
+    ha.HomeAssistant.check({"url": url, "token": token})
     Store().set(ha={"url": url, "token": token})
     print("Connected to Home Assistant.")
 
@@ -208,15 +244,20 @@ def main():
                        ("open", "open Outpost in a browser"), ("reset-password", "forgot the password? start that step again")):
         sub.add_parser(name, help=text, parents=[shared] if name in ("serve", "demo") else [])
     sub.add_parser("devices", help="list your devices").add_argument("--json", action="store_true")
+    sub.add_parser("running", help="exit code 0 if Outpost is running (for scripts)")
+    sub.add_parser("port", help="change the port").add_argument("number", type=int)
     sub.add_parser("connect", help="link Home Assistant with a token, without a browser").add_argument("url")
     args = parser.parse_args()
     commands = {"doctor": doctor, "scan": cmd_scan, "find-ha": cmd_find, "devices": cmd_devices,
-                "setup-code": cmd_code, "open": cmd_open, "reset-password": cmd_reset, "connect": cmd_connect}
+                "setup-code": cmd_code, "open": cmd_open, "running": cmd_running, "port": cmd_port, "reset-password": cmd_reset, "connect": cmd_connect}
+    for stream in (sys.stdout, sys.stderr):  # Windows consoles otherwise trip over names in other scripts
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     try:
         if args.command in commands:
             return commands[args.command](args)
         return serve(args, demo=args.command == "demo")
-    except ha.HaError as error:
+    except (ha.HaError, SettingsError) as error:
         sys.exit(str(error))
     except KeyboardInterrupt:
         return 130

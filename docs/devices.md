@@ -5,7 +5,7 @@
 | Brand | Search for | Know this first |
 |---|---|---|
 | Tapo, Kasa | Tapo | Turn on **Third-Party Compatibility** in the app (Tapo: Tapo Lab. Kasa: Settings). Newer devices ask for your TP-Link email and password |
-| Tuya, Smart Life, and many shop brands | Tuya | You need the **User Code** from the Smart Life app, then you scan a QR code. Outpost opens Home Assistant for this one |
+| Tuya, Smart Life, and many shop brands | Tuya | You need the **User Code** from the Smart Life app, then you scan a QR code. Outpost sends you to Home Assistant for this one |
 | WiZ | WiZ | Turn on **local communication** in the WiZ app's settings |
 | Philips Hue | Hue | Press the round button on the bridge when asked |
 | Shelly | Shelly | Battery models must be woken by pressing their button |

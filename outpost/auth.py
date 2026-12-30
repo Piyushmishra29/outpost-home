@@ -39,19 +39,19 @@ class Throttle:
         self.misses = {}
         self.lock = threading.Lock()
 
-    def wait_seconds(self, address):
-        with self.lock:
-            count, last = self.misses.get(address, (0, 0))
-            left = LOCK_SECONDS - (time.time() - last)
-            if count and left <= 0:
-                self.misses.pop(address, None)
-                return 0
-            return int(left) + 1 if count >= MAX_TRIES else 0
+    def try_once(self, address):
+        """Counts this try before the password is checked, so a burst can't slip through.
 
-    def miss(self, address):
+        Returns 0 to go ahead, or the seconds left to wait."""
         with self.lock:
-            count = self.misses.get(address, (0, 0))[0]
-            self.misses[address] = (count + 1, time.time())
+            now = time.time()
+            count, last = self.misses.get(address, (0, 0))
+            if now - last >= LOCK_SECONDS:
+                count = 0
+            if count >= MAX_TRIES:
+                return int(LOCK_SECONDS - (now - last)) + 1
+            self.misses[address] = (count + 1, now)
+            return 0
 
     def clear(self, address):
         with self.lock:

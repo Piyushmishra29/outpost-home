@@ -219,7 +219,7 @@ class Handler(BaseHTTPRequestHandler):
         app = self.app
         if path == "/api/status":
             inside = self.signed_in()
-            return self.reply(200, {"stage": app.stage(inside), "demo": app.demo, "version": __version__,
+            return self.reply(200, {"stage": app.stage(inside), "demo": app.demo, "version": __version__, "install": app.store.install_id,
                                     "home_name": app.store.get("home_name") if inside else ""})
         if not self.signed_in():
             raise Problem("Please sign in.", 401)
@@ -249,11 +249,15 @@ class Handler(BaseHTTPRequestHandler):
         where = "/#connect-failed"
         if waiting and waiting["until"] > time.time() and waiting["session"] == self.cookie() and query.get("code"):
             try:
-                self.app.store.set(ha=ha.exchange_code(waiting["url"], query["code"][0], waiting["client_id"]))
+                settings = ha.exchange_code(waiting["url"], query["code"][0], waiting["client_id"])
+                ha.HomeAssistant.check(settings)
+                self.app.store.set(ha=settings)
                 self.app.home.forget()
                 where = "/#connected"
             except ha.HaError as error:
                 print("Connecting to Home Assistant failed: %s" % error, file=sys.stderr)
+                if "administrator" in str(error):
+                    where = "/#connect-admin"
         self.reply(303, b"", "text/plain", [("Location", where)])
 
     # Changes
@@ -314,7 +318,7 @@ class Handler(BaseHTTPRequestHandler):
             token = str(data.get("token") or "").strip()
             if not token:
                 raise Problem("Paste the token first.")
-            ha.request(url + "/api/config", token=token)
+            ha.HomeAssistant.check({"url": url, "token": token})
             app.store.set(ha={"url": url, "token": token})
             app.home.forget()
             return self.reply(200, {"ok": True})
@@ -332,7 +336,7 @@ class Handler(BaseHTTPRequestHandler):
         return text
 
     def check_throttle(self):
-        wait = self.app.throttle.wait_seconds(self.client_address[0])
+        wait = self.app.throttle.try_once(self.client_address[0])
         if wait:
             raise Problem("Too many tries. Wait %d minutes and try again." % (wait // 60 + 1), 429)
 
@@ -344,17 +348,17 @@ class Handler(BaseHTTPRequestHandler):
         given = re.sub(r"[^A-Z0-9]", "", str(data.get("code") or "").upper())
         wanted = (store.get("setup_code") or "").replace("-", "")
         if not wanted or not secrets.compare_digest(given, wanted):
-            self.app.throttle.miss(self.client_address[0])
             raise Problem("That setup code isn't right. It's shown in the window where Outpost was installed.")
         name = str(data.get("home_name") or "").strip()[:40] or "Home"
-        store.set(password=auth.hash_password(self.new_password(data.get("password"))), setup_code=None, home_name=name)
+        password = self.new_password(data.get("password"))
+        self.app.throttle.clear(self.client_address[0])
+        store.set(password=auth.hash_password(password), setup_code=None, home_name=name)
         self.app.sessions.drop_all()
         self.sign_in({"ok": True})
 
     def login(self, data):
         self.check_throttle()
         if not auth.check_password(str(data.get("password") or ""), self.app.store.get("password")):
-            self.app.throttle.miss(self.client_address[0])
             raise Problem("That password isn't right.")
         self.app.throttle.clear(self.client_address[0])
         self.sign_in({"ok": True})

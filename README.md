@@ -97,7 +97,7 @@ On Linux and Mac it then starts by itself whenever the machine does.
 
 **3. Choose a password.** Open the address the installer prints. The setup code is already filled in, and it works only once, so nobody else on your Wi-Fi can claim your page first.
 
-**4. Connect Home Assistant.** Outpost looks for it. Press **Connect**, sign in on Home Assistant's own page, and you come straight back.
+**4. Connect Home Assistant.** Outpost looks for it. Press **Connect**, sign in on Home Assistant's own page with an administrator account, and you come straight back.
 
 | Choose a password | Connect Home Assistant |
 |---|---|
@@ -219,7 +219,7 @@ Outpost keeps three files in a private folder, `~/.outpost`. Only one is a datab
 
 | File | What's in it | How long it stays |
 |---|---|---|
-| `config.json` | Home name, electricity price, your choices for each device, a scrambled password, the link to Home Assistant | Until you change it |
+| `config.json` | Home name, electricity price, your choices for each device, a scrambled password, the key that links Home Assistant | Until you change it |
 | `sessions.json` | A fingerprint of each signed-in browser | 60 days |
 | `history.db` | Power readings | 14 days |
 
@@ -272,7 +272,7 @@ python3 -c "import sqlite3, os; print(*sqlite3.connect(os.path.expanduser('~/.ou
 - **Your details never enter this folder.** They live in `~/.outpost`. A check runs before every commit and stops keys, home addresses and emails from being shared by accident.
 - **Your password isn't stored.** Only a scrambled form of it is. After 8 wrong tries, there's a 5-minute wait.
 - **You can cut the link at any time** from your profile in Home Assistant.
-- **Locks are view-only.** Outpost shows them but can't open them. Garage doors and gates always ask first.
+- **Locks are view-only.** Outpost shows them but can't open them. Garage doors and gates always ask first, and so does anything you mark.
 - **Don't open Outpost's port on your router.** To use it away from home, use a private network such as [Tailscale](https://tailscale.com).
 - **Know the limits.** Everyone with the password can control everything Outpost shows. On your home network it uses plain `http`, so only run it on a network you trust.
 

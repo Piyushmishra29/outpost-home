@@ -30,7 +30,14 @@ python3 -m outpost doctor      # what works and what doesn't
 
 On Windows, use `py -3` wherever this page says `python3`, and `%USERPROFILE%\.outpost` for `~/.outpost`.
 
-`doctor` is the source of truth. Fix the first `FIX` line, run it again, repeat. If everything is `ok`, ask what they'd like to change.
+**Nothing set up yet?** (No notes, and `doctor` says no password is chosen.) Ignore its fixes for now and go to Step 1.
+
+**Already set up?** `doctor` is the source of truth. Fix the first `FIX` line, run it again, repeat. If everything is `ok`, ask what they'd like to change.
+
+**Two traps:**
+
+- `python3 -m outpost` on its own runs until it's stopped, so it will block your session. Use `./install.sh`, which returns.
+- **With Docker**, settings live inside the container. Put `docker compose exec outpost` in front of every command: `docker compose exec outpost python -m outpost doctor`. Without that you're checking the wrong place.
 
 ## Step 1: ask these four things
 
@@ -43,14 +50,20 @@ Then pick a row:
 
 | Their machine | Outpost | Home Assistant |
 |---|---|---|
-| Raspberry Pi 4 or 5 | `./install.sh` | Same Pi. `./install.sh --with-home-assistant`, or Home Assistant OS on its own Pi for the least upkeep |
-| Linux PC, 64-bit, 2 GB RAM or more | `./install.sh` | Same PC: `./install.sh --with-home-assistant` |
+| Raspberry Pi 4 or 5 | `./install.sh` | Same Pi. `./install.sh --with-home-assistant`, or Home Assistant OS on its own Pi for the least upkeep. Needs Docker Engine first |
+| Linux PC, 64-bit, 2 GB RAM or more | `./install.sh` | Same PC: `./install.sh --with-home-assistant`. Needs Docker Engine first |
 | NAS or home server with Docker on Linux | `docker compose up -d` | `docker compose --profile homeassistant up -d` |
 | Mac | `./install.sh` | On another machine, or a virtual machine. Docker Desktop is not supported by Home Assistant |
-| Windows PC | `start-windows.bat` | On another machine, or a virtual machine. Same reason |
+| Windows PC | Ask **them** to double-click `start-windows.bat`. Don't run it yourself; it never returns | On another machine, or a virtual machine. Same reason |
 | Very old or 32-bit machine, Raspberry Pi Zero or 1 | `./install.sh` | Must be on another, 64-bit machine |
 
-Check the machine with `uname -sm` and `python3 -c "import struct; print(struct.calcsize('P')*8)"`.
+**Is it the machine you're running on?** Often not: Claude Code can't run on a 32-bit or very small machine. If it's another one, every command from here on happens **there**:
+
+- If they can SSH to it, use `ssh USER@MACHINE` and run commands that way. They type any password themselves.
+- If not, give them one command at a time to type on it, and ask what it printed.
+- Get this folder onto it with `git clone`, or copy it across with a USB stick or `scp`.
+
+Check that machine with `uname -sm` and `python3 -c "import struct; print(struct.calcsize('P')*8)"`.
 
 If they only have a Mac or Windows PC, tell them plainly: a small always-on machine makes this much better. Until then, `python3 -m outpost demo --open` shows what they'd get.
 
@@ -58,14 +71,15 @@ If they only have a Mac or Windows PC, tell them plainly: a small always-on mach
 
 Skip this if they have it. Check with `python3 -m outpost find-ha`.
 
-Otherwise follow [docs/home-assistant.md](docs/home-assistant.md). **They** create the account at `http://<that machine>:8123`. It must be an administrator account, which the first one always is.
+Otherwise follow [docs/home-assistant.md](docs/home-assistant.md). **They** create the account at `http://<that machine>:8123`.
+
+Docker may ask them to sign out and in again after installing it, which can end your session. Write `~/.outpost/NOTES.md` (Step 7) before that.
 
 ## Step 3: Outpost
 
-Run the command from the table. It prints an address and a one-time setup code. They open the address, choose a password, press **Connect**, and sign in to Home Assistant on its own page.
+Run the command from the table. It prints an address and a one-time setup code. They open the address, choose a password, press **Connect**, and sign in to Home Assistant on its own page. **It must be an administrator account.** The first one made in Home Assistant always is.
 
 - Lost the code: `python3 -m outpost setup-code`
-- With Docker: `docker compose exec outpost python -m outpost setup-code`
 - No browser on hand: they create a long-lived token in Home Assistant (Profile, then Security) and run `python3 -m outpost connect http://ADDRESS:8123` themselves. It asks for the token without showing it.
 
 **Check:** `doctor` says `Signed in to Home Assistant`.
@@ -126,6 +140,7 @@ No passwords or tokens, even there.
 | `python3 -m outpost devices` | List devices and their state. Has room names, so don't share it |
 | `python3 -m outpost setup-code` | Show the address and first-time code |
 | `python3 -m outpost reset-password` | Start the password step again. Devices are untouched |
+| `python3 -m outpost port 8690` | Use another port. Run `./install.sh` afterwards |
 | `python3 -m outpost demo --open` | A pretend house to play with |
 | `./install.sh` | Install or restart. Run it after every `git pull` |
 | `./install.sh --uninstall` | Stop it and remove auto-start |
