@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+# Private things belong in ~/.outpost, but just in case:
+/data/
+.env*
+*.db
+config.json
+sessions.json
+secrets.yaml
+NOTES.md
+CLAUDE.local.md
+.claude/settings.local.json

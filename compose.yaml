@@ -1,0 +1,25 @@
+# For a NAS or home server on Linux.
+#   Just Outpost:              docker compose up -d
+#   With Home Assistant too:   docker compose --profile homeassistant up -d
+#   Then get the setup code:   docker compose exec outpost python -m outpost setup-code
+services:
+  outpost:
+    build: .
+    container_name: outpost
+    network_mode: host   # needed to see devices on your home network
+    restart: unless-stopped
+    volumes:
+      - outpost-data:/data
+  homeassistant:
+    profiles: [homeassistant]
+    image: ghcr.io/home-assistant/home-assistant:stable
+    container_name: homeassistant
+    network_mode: host
+    privileged: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+    volumes:
+      - ./data/homeassistant:/config
+      - /run/dbus:/run/dbus:ro
+volumes:
+  outpost-data:
